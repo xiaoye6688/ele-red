@@ -1,4 +1,6 @@
 /dist/
+/target/
+/.serena/
 /node_modules/
 /.idea/
 /.vscode/
