@@ -34,6 +34,19 @@ Windows 原生准星工具，在主屏幕显示直径 4 个物理像素的红点
 
 便携版可直接运行。安装版默认位于 `%LOCALAPPDATA%\Programs\ele-red-rust`，提供开始菜单快捷方式。请与 Electron 版分目录安装。升级或卸载前先退出准星，升级沿用上次的安装路径，若要换目录请先卸载。
 
+## 源码结构
+
+项目使用单个 Cargo 包。主线程接收窗口消息，托盘菜单与快捷键共用同一套动作处理逻辑。
+
+| 模块 | 职责 |
+| --- | --- |
+| [main.rs](src/main.rs) | 程序启动、单实例、消息分发和自动保存时机 |
+| [hotkeys.rs](src/hotkeys.rs) | 注册、释放和重试全局快捷键 |
+| [tray.rs](src/tray.rs) | 显示托盘图标、偏移和菜单，返回所选命令 |
+| [overlay.rs](src/overlay.rs) | 创建透明窗口并绘制红点，管理 Win32 图形资源 |
+| [position.rs](src/position.rs) | 计算坐标、边界与像素透明度，不依赖窗口系统 |
+| [settings.rs](src/settings.rs) | 读写配置，在内部半像素单位和文件物理像素单位之间转换 |
+
 ## 构建
 
 使用 Windows x64、Rust stable MSVC 工具链、Visual Studio C++ 构建工具和 Windows SDK。生成安装包另需 NSIS 3。

@@ -1,40 +1,14 @@
-use std::{env, fs, io, path::PathBuf};
-
 pub const SIZE: i32 = 4;
 pub type Point = [i32; 2];
 // 内部单位是半个物理像素，沿用原版向右、向下各半像素的补偿。
 pub const DEFAULT_OFFSET: Point = [1, 1];
 
-fn path() -> io::Result<PathBuf> {
-    let root = env::var_os("LOCALAPPDATA")
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "缺少 LOCALAPPDATA"))?;
-    Ok(PathBuf::from(root).join("ele-red").join("offset.json"))
-}
-
-pub fn load() -> io::Result<Point> {
-    let data = match fs::read(path()?) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(DEFAULT_OFFSET),
-        other => other?,
-    };
-    let pixels = serde_json::from_slice::<[f64; 2]>(&data)?;
-    Ok(pixels.map(|v| (v * 2.0).round() as i32))
-}
-
-pub fn save(offset: Point) -> io::Result<()> {
-    let file = path()?;
-    fs::create_dir_all(file.parent().unwrap())?;
-    // 延用 2.0 的物理像素格式。先在同一目录写完整文件，避免覆盖时截断旧配置。
-    let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
-    let data = serde_json::to_vec(&offset.map(|v| v as f64 / 2.0))?;
-    fs::write(&tmp, data)?;
-    fs::rename(&tmp, file).inspect_err(|_| {
-        let _ = fs::remove_file(tmp);
-    })
-}
-
-// 仅在用户主动移动时限制偏移。分辨率临时缩小时不改写用户的校准值。
+// 只限制本次移动的轴，保留另一轴在更大分辨率下的校准值。
 pub fn shifted(screen: Point, offset: Point, delta: Point) -> Point {
     std::array::from_fn(|i| {
+        if delta[i] == 0 {
+            return offset[i];
+        }
         let limit = (screen[i] - SIZE).max(0);
         let current = offset[i].clamp(-limit, limit);
         current.saturating_add(delta[i]).clamp(-limit, limit)
@@ -129,6 +103,15 @@ mod tests {
             [1275, -715]
         );
     }
+    #[test]
+    fn moving_one_axis_preserves_the_other_after_resolution_drops() {
+        let small = [1280, 720];
+        assert_eq!(shifted(small, [1600, 1], [0, 1]), [1600, 2]);
+        assert_eq!(shifted(small, [1, -900], [-2, 0]), [-1, -900]);
+        // 重新移动越界的轴时，从当前屏幕边缘开始移动。
+        assert_eq!(shifted(small, [1600, 2], [-1, 0]), [1275, 2]);
+    }
+
     #[test]
     fn stays_visible() {
         assert_eq!(locate([1920, 1080], [i32::MIN, i32::MAX]).origin, [0, 1076]);
